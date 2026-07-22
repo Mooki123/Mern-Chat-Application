@@ -38,3 +38,9 @@ lerna-debug.log*
 
 # OS files
 Thumbs.db
+
+# Documentation and local notes
+PROJECT_OVERVIEW.md
+READING_ORDER.md
+docs/
+interview_cheatsheet.md

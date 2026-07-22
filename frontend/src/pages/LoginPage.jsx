@@ -1,3 +1,19 @@
+/**
+ * LoginPage
+ *
+ * Authentication form for returning users. Mirrors the two-column layout of
+ * SignUpPage: form on the left, AuthImagePattern decorative panel on the right
+ * (hidden on mobile). No client-side validation is performed here — the form
+ * delegates directly to `useAuthStore.login`, which handles error toasts from
+ * the server response.
+ *
+ * The password visibility toggle is local state only (`showPassword`); it does
+ * not affect the submitted value, only the input's `type` attribute.
+ *
+ * The submit button is disabled while `isLoggingIn` is true to prevent
+ * duplicate submissions during the async request.
+ */
+
 import { useState } from "react";
 import { useAuthStore } from "../store/useAuthStore";
 import AuthImagePattern from "../components/AuthImagePattern";
@@ -71,6 +87,7 @@ const LoginPage = () => {
                   value={formData.password}
                   onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                 />
+                {/* Toggle between masked and plain-text password display */}
                 <button
                   type="button"
                   className="absolute inset-y-0 right-0 pr-3 flex items-center"

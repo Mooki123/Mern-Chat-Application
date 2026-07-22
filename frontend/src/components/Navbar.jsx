@@ -1,3 +1,15 @@
+/**
+ * Navbar
+ *
+ * Global top navigation bar, fixed at the top of the viewport (z-40) so it
+ * stays visible while the chat area scrolls. Uses a frosted-glass effect
+ * (`backdrop-blur-lg bg-base-100/80`) to stay legible over any content behind it.
+ *
+ * Conditionally renders the Profile and Logout controls only when a user is
+ * authenticated (`authUser` truthy), keeping the bar minimal for guests.
+ * Settings is always visible because theme selection works without a session.
+ */
+
 import { Link } from "react-router-dom";
 import { useAuthStore } from "../store/useAuthStore";
 import { LogOut, MessageSquare, Settings, User } from "lucide-react";
@@ -33,6 +45,7 @@ const Navbar = () => {
               <span className="hidden sm:inline">Settings</span>
             </Link>
 
+            {/* Profile and Logout are only shown to authenticated users */}
             {authUser && (
               <>
                 <Link to={"/profile"} className={`btn btn-sm gap-2`}>

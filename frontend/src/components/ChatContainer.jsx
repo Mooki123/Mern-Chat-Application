@@ -1,3 +1,24 @@
+/**
+ * ChatContainer
+ *
+ * Renders the active conversation panel: the header, scrollable message history,
+ * and the message input form. It is the orchestration point for both the initial
+ * data fetch and the real-time Socket.IO subscription for the selected chat.
+ *
+ * Lifecycle / effect flow:
+ *  1. When `selectedUser` changes, fetch the full message history from the REST
+ *     API (`getMessages`) and attach the socket listener (`subscribeToMessages`).
+ *  2. The effect's cleanup function calls `unsubscribeFromMessages`, ensuring
+ *     the listener is removed before the next conversation is opened. This
+ *     prevents duplicate handlers and stale-closure bugs.
+ *  3. A second effect watches the `messages` array and scrolls the viewport to
+ *     the bottom on every new message (both initial load and real-time arrivals).
+ *
+ * The `ref={messageEndRef}` is placed on each message div (not a sentinel element
+ * after the list), so `scrollIntoView` on the last rendered ref naturally scrolls
+ * to the most recent message.
+ */
+
 import { useChatStore } from "../store/useChatStore";
 import { useEffect, useRef } from "react";
 
@@ -13,8 +34,11 @@ const ChatContainer = () => {
     getMessages,
     isMessagesLoading,
     selectedUser,
+    isTyping,
     subscribeToMessages,
     unsubscribeFromMessages,
+    subscribeToTyping,
+    unsubscribeFromTyping,
   } = useChatStore();
   const { authUser } = useAuthStore();
   const messageEndRef = useRef(null);
@@ -23,10 +47,16 @@ const ChatContainer = () => {
     getMessages(selectedUser._id);
 
     subscribeToMessages();
+    subscribeToTyping();
 
-    return () => unsubscribeFromMessages();
-  }, [selectedUser._id, getMessages, subscribeToMessages, unsubscribeFromMessages]);
+    // Cleanup: remove socket listeners when the selected user changes or on unmount.
+    return () => {
+      unsubscribeFromMessages();
+      unsubscribeFromTyping();
+    };
+  }, [selectedUser._id, getMessages, subscribeToMessages, unsubscribeFromMessages, subscribeToTyping, unsubscribeFromTyping]);
 
+  // Auto-scroll to bottom whenever the message list changes.
   useEffect(() => {
     if (messageEndRef.current && messages) {
       messageEndRef.current.scrollIntoView({ behavior: "smooth" });
@@ -51,6 +81,8 @@ const ChatContainer = () => {
         {messages.map((message) => (
           <div
             key={message._id}
+            // DaisyUI `chat-end` aligns the bubble right for sent messages;
+            // `chat-start` aligns it left for received messages.
             className={`chat ${message.senderId === authUser._id ? "chat-end" : "chat-start"}`}
             ref={messageEndRef}
           >
@@ -84,6 +116,22 @@ const ChatContainer = () => {
           </div>
         ))}
       </div>
+
+      {/* Typing indicator — shown when the other user is actively composing a message */}
+      {isTyping && (
+        <div className="chat chat-start px-4 pb-1">
+          <div className="chat-image avatar">
+            <div className="size-10 rounded-full border">
+              <img src={selectedUser.profilePic || "/avatar.png"} alt="typing" />
+            </div>
+          </div>
+          <div className="chat-bubble flex gap-1.5 items-center py-3 px-4 min-h-0">
+            <span className="w-2 h-2 bg-current rounded-full animate-bounce [animation-delay:-300ms]" />
+            <span className="w-2 h-2 bg-current rounded-full animate-bounce [animation-delay:-150ms]" />
+            <span className="w-2 h-2 bg-current rounded-full animate-bounce" />
+          </div>
+        </div>
+      )}
 
       <MessageInput />
     </div>

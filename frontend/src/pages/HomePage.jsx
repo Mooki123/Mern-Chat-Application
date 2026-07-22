@@ -1,3 +1,18 @@
+/**
+ * HomePage
+ *
+ * The main application shell rendered for authenticated users. Composes the
+ * Sidebar and the chat panel side-by-side inside a fixed-height card that fills
+ * the viewport below the Navbar (`pt-20` offsets the fixed 64px header).
+ *
+ * `selectedUser` from the chat store drives a conditional render:
+ *  - null → NoChatSelected (empty state prompt)
+ *  - a user object → ChatContainer (active conversation)
+ *
+ * This conditional is the only routing logic on this page; all conversation
+ * switching is handled by setting `selectedUser` in the Sidebar, not by URL changes.
+ */
+
 import { useChatStore } from "../store/useChatStore";
 
 import Sidebar from "../components/Sidebar";
@@ -14,6 +29,7 @@ const HomePage = () => {
           <div className="flex h-full rounded-lg overflow-hidden">
             <Sidebar />
 
+            {/* Swap between empty state and active chat based on selection */}
             {!selectedUser ? <NoChatSelected /> : <ChatContainer />}
           </div>
         </div>

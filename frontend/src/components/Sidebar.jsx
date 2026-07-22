@@ -1,3 +1,19 @@
+/**
+ * Sidebar
+ *
+ * Displays the list of all available chat contacts with live online-presence
+ * indicators. Fetches users once on mount and re-renders reactively as
+ * `onlineUsers` is updated by Socket.IO broadcasts.
+ *
+ * The "Show online only" toggle is local UI state — it filters the already-fetched
+ * `users` array client-side rather than making a new API request, so switching it
+ * is instant. The toggle is hidden on small screens (mobile) where the sidebar
+ * collapses to icon-only width (w-20).
+ *
+ * Online count shows `onlineUsers.length - 1` to exclude the current user from
+ * their own "online contacts" count.
+ */
+
 import { useEffect, useState } from "react";
 import { useChatStore } from "../store/useChatStore";
 import { useAuthStore } from "../store/useAuthStore";
@@ -14,6 +30,7 @@ const Sidebar = () => {
     getUsers();
   }, [getUsers]);
 
+  // Client-side filter — no extra network request needed.
   const filteredUsers = showOnlineOnly
     ? users.filter((user) => onlineUsers.includes(user._id))
     : users;
@@ -38,6 +55,7 @@ const Sidebar = () => {
             />
             <span className="text-sm">Show online only</span>
           </label>
+          {/* Subtract 1 to exclude the logged-in user from their own online count */}
           <span className="text-xs text-zinc-500">({onlineUsers.length - 1} online)</span>
         </div>
       </div>
@@ -59,6 +77,7 @@ const Sidebar = () => {
                 alt={user.name}
                 className="size-12 object-cover rounded-full"
               />
+              {/* Green dot indicator — only rendered when the user is in the online set */}
               {onlineUsers.includes(user._id) && (
                 <span
                   className="absolute bottom-0 right-0 size-3 bg-green-500 

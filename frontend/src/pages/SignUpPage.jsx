@@ -1,3 +1,21 @@
+/**
+ * SignUpPage
+ *
+ * Registration form for new users. Uses a two-column layout on large screens:
+ * the form on the left, the decorative AuthImagePattern panel on the right.
+ *
+ * Client-side validation (`validateForm`) runs before the API call to give
+ * instant feedback on common mistakes (empty fields, bad email format, short
+ * password) without a round trip to the server. The server still validates
+ * independently — this is a UX layer, not a security gate.
+ *
+ * The email regex `/\S+@\S+\.\S+/` is intentionally permissive: it catches
+ * obvious non-emails while deferring strict RFC 5321 validation to the server.
+ *
+ * The submit button is disabled and shows a spinner while `isSigningUp` is true,
+ * preventing duplicate submissions during the async signup call.
+ */
+
 import { useState } from "react";
 import { useAuthStore } from "../store/useAuthStore";
 import { Eye, EyeOff, Loader2, Lock, Mail, MessageSquare, User } from "lucide-react";
@@ -16,9 +34,18 @@ const SignUpPage = () => {
 
   const { signup, isSigningUp } = useAuthStore();
 
+  /**
+   * Performs client-side pre-validation and shows a toast for the first
+   * failing rule. Returns `true` only when all checks pass.
+   *
+   * Note: `toast.error(...)` returns a toast ID (truthy), so any failing branch
+   * implicitly returns a truthy non-`true` value. The caller checks `=== true`
+   * to distinguish a passing result from a failing one.
+   */
   const validateForm = () => {
     if (!formData.fullName.trim()) return toast.error("Full name is required");
     if (!formData.email.trim()) return toast.error("Email is required");
+    // Basic sanity check; server performs authoritative email validation.
     if (!/\S+@\S+\.\S+/.test(formData.email)) return toast.error("Invalid email format");
     if (!formData.password) return toast.error("Password is required");
     if (formData.password.length < 6) return toast.error("Password must be at least 6 characters");
@@ -105,6 +132,7 @@ const SignUpPage = () => {
                   value={formData.password}
                   onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                 />
+                {/* Toggle between masked and plain-text password display */}
                 <button
                   type="button"
                   className="absolute inset-y-0 right-0 pr-3 flex items-center"

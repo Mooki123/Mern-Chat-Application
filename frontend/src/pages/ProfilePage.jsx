@@ -1,11 +1,42 @@
+/**
+ * ProfilePage
+ *
+ * Allows authenticated users to view their profile details and update their
+ * avatar. The page is read-only for name and email — only the profile picture
+ * can be changed here.
+ *
+ * Avatar upload flow:
+ *  1. User clicks the camera overlay button, which triggers the hidden file input.
+ *  2. `handleImageUpload` reads the file as a base64 data-URI with FileReader.
+ *  3. The base64 string is set as local preview state (`selectedImg`) for
+ *     immediate visual feedback before the server responds.
+ *  4. `updateProfile` is called with the base64 string, which posts it to the
+ *     backend where it is uploaded to Cloudinary; the returned CDN URL is then
+ *     stored in `authUser.profilePic` in the auth store.
+ *
+ * The camera label is `pointer-events-none` and `animate-pulse` while an upload
+ * is in progress, giving visual feedback that the action is being processed.
+ *
+ * `createdAt` is displayed as a date string by splitting on "T" to drop the
+ * time portion from the ISO 8601 timestamp returned by MongoDB.
+ */
+
 import { useState } from "react";
 import { useAuthStore } from "../store/useAuthStore";
 import { Camera, Mail, User } from "lucide-react";
 
 const ProfilePage = () => {
   const { authUser, isUpdatingProfile, updateProfile } = useAuthStore();
+  // Local preview state allows the UI to show the new avatar immediately,
+  // before the Cloudinary URL is returned and stored in authUser.profilePic.
   const [selectedImg, setSelectedImg] = useState(null);
 
+  /**
+   * Reads the selected image file as a base64 data-URI, sets the local preview,
+   * and triggers the profile update. The upload is fire-and-forget from the
+   * component's perspective — success/error feedback is handled by the store
+   * via toast notifications.
+   */
   const handleImageUpload = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -34,6 +65,7 @@ const ProfilePage = () => {
 
           <div className="flex flex-col items-center gap-4">
             <div className="relative">
+              {/* Priority: local preview > stored Cloudinary URL > default avatar */}
               <img
                 src={selectedImg || authUser.profilePic || "/avatar.png"}
                 alt="Profile"
@@ -50,6 +82,7 @@ const ProfilePage = () => {
                 `}
               >
                 <Camera className="w-5 h-5 text-base-200" />
+                {/* Hidden input triggered by clicking the camera label above */}
                 <input
                   type="file"
                   id="avatar-upload"
@@ -88,6 +121,7 @@ const ProfilePage = () => {
             <div className="space-y-3 text-sm">
               <div className="flex items-center justify-between py-2 border-b border-zinc-700">
                 <span>Member Since</span>
+                {/* Split on "T" to display only the date portion of the ISO timestamp */}
                 <span>{authUser.createdAt?.split("T")[0]}</span>
               </div>
               <div className="flex items-center justify-between py-2">

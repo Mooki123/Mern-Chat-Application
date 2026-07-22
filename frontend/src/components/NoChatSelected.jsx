@@ -1,3 +1,11 @@
+/**
+ * NoChatSelected
+ *
+ * Empty state displayed in the main content area of the HomePage when no
+ * conversation is active (i.e. `selectedUser` is null in the chat store).
+ * Purely presentational — no props, no state, no store access.
+ */
+
 import { MessageSquare } from "lucide-react";
 
 const NoChatSelected = () => {

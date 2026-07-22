@@ -1,7 +1,19 @@
+/**
+ * SidebarSkeleton
+ *
+ * Loading placeholder for the Sidebar rendered while the user list is being
+ * fetched. Replicates the exact dimensions and layout of the real Sidebar
+ * (fixed width breakpoints, header, scrollable contact list) so there is no
+ * layout shift when the real data arrives.
+ *
+ * Uses DaisyUI's `skeleton` class for the animated shimmer effect on each
+ * avatar and text placeholder.
+ */
+
 import { Users } from "lucide-react";
 
 const SidebarSkeleton = () => {
-  // Create 8 skeleton items
+  // Eight items fills the typical sidebar height without overflow on most screens.
   const skeletonContacts = Array(8).fill(null);
 
   return (
@@ -9,7 +21,7 @@ const SidebarSkeleton = () => {
       className="h-full w-20 lg:w-72 border-r border-base-300 
     flex flex-col transition-all duration-200"
     >
-      {/* Header */}
+      {/* Header — identical to the real Sidebar header to prevent layout shift */}
       <div className="border-b border-base-300 w-full p-5">
         <div className="flex items-center gap-2">
           <Users className="w-6 h-6" />

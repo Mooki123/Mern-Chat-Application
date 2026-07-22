@@ -1,3 +1,16 @@
+/**
+ * ChatHeader
+ *
+ * Displays the selected chat partner's name, avatar, and live online status
+ * at the top of the conversation panel. Also provides a close button that
+ * clears `selectedUser` in the chat store, returning the homepage to the
+ * "no chat selected" state.
+ *
+ * Online status is derived from the `onlineUsers` array in the auth store
+ * (kept up to date by Socket.IO broadcasts), so it reflects real-time presence
+ * without any additional polling.
+ */
+
 import { X } from "lucide-react";
 import { useAuthStore } from "../store/useAuthStore";
 import { useChatStore } from "../store/useChatStore";
@@ -26,7 +39,7 @@ const ChatHeader = () => {
           </div>
         </div>
 
-        {/* Close button */}
+        {/* Close button — sets selectedUser to null, switching the view back to NoChatSelected */}
         <button onClick={() => setSelectedUser(null)}>
           <X />
         </button>

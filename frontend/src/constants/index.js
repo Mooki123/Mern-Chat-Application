@@ -1,3 +1,11 @@
+/**
+ * Available DaisyUI Themes
+ *
+ * A static list of all supported theme names for the settings page theme picker.
+ * These correspond directly to DaisyUI's built-in theme identifiers, which are
+ * applied via the `data-theme` attribute on the root element in App.jsx.
+ * Adding or removing a theme here automatically updates the picker UI.
+ */
 export const THEMES = [
   "light",
   "dark",
