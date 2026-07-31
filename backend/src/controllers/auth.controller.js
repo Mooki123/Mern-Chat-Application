@@ -20,6 +20,7 @@ import { generateToken } from "../lib/utils.js";
 import User from "../models/user.model.js";
 import bcrypt from "bcryptjs";
 import cloudinary from "../lib/cloudinary.js";
+import redis from "../lib/redis.js";
 
 export const signup = async (req, res) => {
   const { fullName, email, password } = req.body;
@@ -51,6 +52,10 @@ export const signup = async (req, res) => {
       // generate jwt token here
       generateToken(newUser._id, res);
       await newUser.save();
+
+      // Invalidate the sidebar users cache so every logged-in user sees the
+      // new account appear in their contact list without waiting for TTL expiry.
+      await redis.del("sidebar:users");
 
       // Return only the fields the client needs; never include the hashed password.
       res.status(201).json({

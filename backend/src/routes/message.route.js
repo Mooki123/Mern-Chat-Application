@@ -14,12 +14,15 @@
 import express from "express";
 import { protectRoute } from "../middleware/auth.middleware.js";
 import { getMessages, getUsersForSidebar, sendMessage } from "../controllers/message.controller.js";
+import { rateLimitSendMessage } from "../middleware/rateLimiter.middleware.js";
 
 const router = express.Router();
 
 router.get("/users", protectRoute, getUsersForSidebar);
 router.get("/:id", protectRoute, getMessages);
 
-router.post("/send/:id", protectRoute, sendMessage);
+// rateLimitSendMessage runs after protectRoute (needs req.user) and before
+// sendMessage so spam requests are blocked before touching MongoDB or Cloudinary.
+router.post("/send/:id", protectRoute, rateLimitSendMessage, sendMessage);
 
 export default router;

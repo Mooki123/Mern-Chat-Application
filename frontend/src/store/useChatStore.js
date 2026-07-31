@@ -33,6 +33,15 @@ export const useChatStore = create((set, get) => ({
   // True while the other participant in the active conversation is typing.
   isTyping: false,
 
+  // --- Pagination state ---
+  // Whether the server indicated more (older) messages exist beyond what's loaded.
+  hasMore: false,
+  // True while an older-page fetch is in flight; suppresses the auto-scroll-to-bottom.
+  isLoadingMore: false,
+  // The _id of the oldest message currently loaded — used as the cursor for
+  // the next "load more" request.
+  oldestMessageId: null,
+
   getUsers: async () => {
     set({ isUsersLoading: true });
     try {
@@ -45,15 +54,64 @@ export const useChatStore = create((set, get) => ({
     }
   },
 
+  /**
+   * Fetches the initial (most recent) page of messages for a conversation.
+   * Resets all pagination state so a fresh conversation always starts clean.
+   * The backend returns `{ messages, hasMore }` — we seed `oldestMessageId`
+   * from the first element of the returned array (chronological order means
+   * index 0 is the oldest message in this page).
+   */
   getMessages: async (userId) => {
-    set({ isMessagesLoading: true });
+    set({ isMessagesLoading: true, isLoadingMore: false });
     try {
       const res = await axiosInstance.get(`/messages/${userId}`);
-      set({ messages: res.data });
+      const { messages, hasMore } = res.data;
+      set({
+        messages,
+        hasMore,
+        oldestMessageId: messages.length > 0 ? messages[0]._id : null,
+      });
     } catch (error) {
       toast.error(error.response.data.message);
     } finally {
       set({ isMessagesLoading: false });
+    }
+  },
+
+  /**
+   * Fetches the next (older) page of messages using the cursor strategy.
+   * Prepends the new batch to the front of the existing `messages` array so
+   * the conversation timeline stays in chronological order.
+   *
+   * Guards:
+   *  - `hasMore: false`   → no more pages exist, bail immediately.
+   *  - `isLoadingMore: true` → a fetch is already in flight, skip duplicate.
+   *
+   * The `isLoadingMore` flag is read by ChatContainer to suppress the
+   * auto-scroll-to-bottom effect so the viewport stays at the top after new
+   * older messages are prepended.
+   */
+  loadMoreMessages: async (userId) => {
+    const { hasMore, isLoadingMore, oldestMessageId, messages } = get();
+    if (!hasMore || isLoadingMore) return;
+
+    set({ isLoadingMore: true });
+    try {
+      const res = await axiosInstance.get(
+        `/messages/${userId}?cursor=${oldestMessageId}`
+      );
+      const { messages: olderMessages, hasMore: newHasMore } = res.data;
+      set({
+        // Prepend older messages; existing tail (newer) stays intact.
+        messages: [...olderMessages, ...messages],
+        hasMore: newHasMore,
+        oldestMessageId:
+          olderMessages.length > 0 ? olderMessages[0]._id : oldestMessageId,
+      });
+    } catch (error) {
+      toast.error(error.response.data.message);
+    } finally {
+      set({ isLoadingMore: false });
     }
   },
 
@@ -141,5 +199,17 @@ export const useChatStore = create((set, get) => ({
     set({ isTyping: false });
   },
 
-  setSelectedUser: (selectedUser) => set({ selectedUser }),
+  /**
+   * Switches the active conversation. Resets all pagination state alongside
+   * `selectedUser` so that cursor data from the previous chat never bleeds
+   * into the newly selected one.
+   */
+  setSelectedUser: (selectedUser) =>
+    set({
+      selectedUser,
+      messages: [],
+      hasMore: false,
+      isLoadingMore: false,
+      oldestMessageId: null,
+    }),
 }));

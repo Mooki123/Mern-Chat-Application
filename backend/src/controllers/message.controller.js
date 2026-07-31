@@ -22,19 +22,59 @@ import Message from "../models/message.model.js";
 
 import cloudinary from "../lib/cloudinary.js";
 import { getReceiverSocketId, io } from "../lib/socket.js";
+import redis from "../lib/redis.js";
 
 /**
  * Returns all users except the currently logged-in user, used to populate
  * the chat sidebar. Excludes passwords from every document for safety.
  *
+ * Cache-aside pattern (Redis):
+ *  - The full user list (all users, passwords excluded) is stored in Redis
+ *    under the key `sidebar:users` with a 30-minute TTL.
+ *  - On a cache HIT, the requester is filtered out of the cached array in
+ *    memory — far cheaper than a DB round-trip.
+ *  - On a cache MISS (first request or after TTL expiry), MongoDB is queried
+ *    and the result is written to Redis for subsequent requests.
+ *  - The cache is also explicitly invalidated (deleted) whenever a new user
+ *    signs up, so the new user appears in everyone's sidebar almost immediately
+ *    rather than waiting for the TTL to expire.
+ *
  * Note: this returns ALL registered users with no pagination. For large user
  * bases this would need to be paginated or filtered (e.g. contacts only).
  */
+
+// Cache key and TTL constants
+const SIDEBAR_CACHE_KEY = "sidebar:users";
+const SIDEBAR_TTL = 1800; // 30 minutes in seconds
+
 export const getUsersForSidebar = async (req, res) => {
   try {
     const loggedInUserId = req.user._id;
-    // $ne (not equal) excludes the requesting user from their own contact list.
-    const filteredUsers = await User.find({ _id: { $ne: loggedInUserId } }).select("-password");
+
+    // --- 1. Check Redis cache first ---
+    const cached = await redis.get(SIDEBAR_CACHE_KEY);
+    if (cached) {
+      console.log("[Cache HIT] sidebar:users");
+      const allUsers = JSON.parse(cached);
+      // Filter out the requesting user client-side (in memory) — fast & avoids
+      // maintaining per-user cache keys.
+      const filteredUsers = allUsers.filter(
+        (u) => u._id.toString() !== loggedInUserId.toString()
+      );
+      return res.status(200).json(filteredUsers);
+    }
+
+    // --- 2. Cache MISS — query MongoDB and populate cache ---
+    console.log("[Cache MISS] sidebar:users — querying MongoDB");
+
+    // Fetch ALL users (no exclusion) so one cache entry serves every requester.
+    const allUsers = await User.find({}).select("-password");
+    await redis.setex(SIDEBAR_CACHE_KEY, SIDEBAR_TTL, JSON.stringify(allUsers));
+
+    // Exclude the requesting user before responding.
+    const filteredUsers = allUsers.filter(
+      (u) => u._id.toString() !== loggedInUserId.toString()
+    );
 
     res.status(200).json(filteredUsers);
   } catch (error) {
@@ -44,26 +84,60 @@ export const getUsersForSidebar = async (req, res) => {
 };
 
 /**
- * Fetches all messages in the conversation between the authenticated user and
- * the user specified by `:id`. The $or query retrieves messages in both
- * directions (sent and received) so the full conversation history is returned
- * in a single query.
+ * Fetches a paginated page of messages in the conversation between the
+ * authenticated user and the user specified by `:id`.
  *
- * Messages are returned in natural insertion order (oldest first by default).
+ * Cursor-based pagination:
+ *  - On first load, no `cursor` is passed. The query returns the 50 most
+ *    recent messages, sorted descending by `_id`.
+ *  - On subsequent loads, the client passes `?cursor=<oldest _id currently
+ *    visible>`. The `$lt` filter restricts results to documents older than
+ *    the cursor, giving us the previous page without relying on skip/offset
+ *    (which degrades to O(n) at scale).
+ *  - Results are reversed before sending so the client always receives
+ *    messages in chronological (oldest-first) order.
+ *  - `hasMore` is true when the DB returned a full page of 50, signalling
+ *    that another page likely exists. When fewer than 50 are returned the
+ *    client knows it has reached the beginning of history.
+ *
+ * Response shape: { messages: Message[], hasMore: boolean }
  */
+const PAGE_SIZE = 50;
+
 export const getMessages = async (req, res) => {
   try {
     const { id: userToChatId } = req.params;
+    const { cursor } = req.query; // optional ObjectId string
     const myId = req.user._id;
 
-    const messages = await Message.find({
+    // Base filter: messages belonging to this conversation (both directions).
+    const conversationFilter = {
       $or: [
         { senderId: myId, receiverId: userToChatId },
         { senderId: userToChatId, receiverId: myId },
       ],
-    });
+    };
 
-    res.status(200).json(messages);
+    // If a cursor is supplied, restrict to messages older than it.
+    // MongoDB ObjectIds are time-ordered, so a simple $lt comparison is
+    // equivalent to "messages sent before this one".
+    const cursorFilter = cursor
+      ? { _id: { $lt: cursor } }
+      : {};
+
+    const rawMessages = await Message.find({
+      ...conversationFilter,
+      ...cursorFilter,
+    })
+      .sort({ _id: -1 }) // newest first so LIMIT cuts off old messages
+      .limit(PAGE_SIZE);
+
+    // Reverse to restore chronological (oldest-first) order for the client.
+    const messages = rawMessages.reverse();
+
+    const hasMore = rawMessages.length === PAGE_SIZE;
+
+    res.status(200).json({ messages, hasMore });
   } catch (error) {
     console.log("Error in getMessages controller: ", error.message);
     res.status(500).json({ error: "Internal server error" });
